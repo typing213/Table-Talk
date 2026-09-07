@@ -37,4 +37,7 @@ def get_token():
 
 
 if __name__ == '__main__':
-    app.run(port=5000, debug=True)
+    # Fetch Render's assigned PORT or default to 5000 locally
+    port = int(os.getenv('PORT', 5000))
+    # Bind to 0.0.0.0 so Render can route external web traffic
+    app.run(host='0.0.0.0', port=port)
