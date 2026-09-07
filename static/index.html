@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TableTalk — Voice Reservation</title>
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0d0d0d;
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .app {
+            width: 100%;
+            max-width: 480px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .header {
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            color: #f0c040;
+            letter-spacing: 1px;
+        }
+
+        .header p {
+            color: #888;
+            font-size: 0.9rem;
+            margin-top: 4px;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #1a1a1a;
+            border-radius: 12px;
+            padding: 12px 16px;
+            border: 1px solid #2a2a2a;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot.disconnected { background: #555; }
+        .dot.connecting { background: #f0c040; animation: pulse 1s infinite; }
+        .dot.connected { background: #4caf50; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        #status-text {
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+
+        .transcript-box {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 16px;
+            padding: 16px;
+            height: 320px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            scroll-behavior: smooth;
+        }
+
+        .placeholder {
+            color: #444;
+            font-size: 0.9rem;
+            text-align: center;
+            margin: auto;
+        }
+
+        .message {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-width: 85%;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            align-items: flex-end;
+        }
+
+        .message.agent {
+            align-self: flex-start;
+            align-items: flex-start;
+        }
+
+        .speaker {
+            font-size: 0.72rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .message.user .bubble {
+            background: #f0c040;
+            color: #000;
+            border-radius: 16px 16px 4px 16px;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        .message.agent .bubble {
+            background: #2a2a2a;
+            color: #eee;
+            border-radius: 16px 16px 16px 4px;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        .connect-btn {
+            background: #f0c040;
+            color: #000;
+            border: none;
+            border-radius: 14px;
+            padding: 16px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            width: 100%;
+        }
+
+        .connect-btn:hover { background: #e0b030; }
+        .connect-btn:active { transform: scale(0.98); }
+        .connect-btn.end {
+            background: #c0392b;
+            color: white;
+        }
+        .connect-btn.end:hover { background: #a93226; }
+
+        .mic-indicator {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #888;
+            font-size: 0.85rem;
+        }
+
+        .mic-ring {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #4caf50;
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+
+        .footer {
+            text-align: center;
+            color: #444;
+            font-size: 0.75rem;
+        }
+
+        .footer span {
+            color: #f0c040;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+
+        <div class="header">
+            <h1>🍽️ TableTalk</h1>
+            <p>Voice Restaurant Reservation — powered by Rime</p>
+        </div>
+
+        <div class="status-bar">
+            <div id="status-dot" class="dot disconnected"></div>
+            <span id="status-text">Not connected — press Start to begin</span>
+        </div>
+
+        <div class="transcript-box" id="transcript">
+            <p class="placeholder">Your conversation will appear here...</p>
+        </div>
+
+        <button class="connect-btn" id="connect-btn" onclick="toggleConnection()">
+            🎙️ Start Reservation
+        </button>
+
+        <div class="mic-indicator" id="mic-indicator">
+            <div class="mic-ring"></div>
+            <span>Microphone active — speak naturally</span>
+        </div>
+
+        <div class="footer">
+            Voice powered by <span>Rime Mist</span> · Built for DataForge Hackathon
+        </div>
+
+    </div>
+
+    <script>
+        let room = null;
+        let connected = false;
+
+        async function toggleConnection() {
+            if (connected) {
+                await disconnect();
+            } else {
+                await connect();
+            }
+        }
+
+        async function connect() {
+            setStatus('connecting', 'Connecting...');
+            document.getElementById('connect-btn').disabled = true;
+
+            try {
+                // Get token from Flask server
+                const res = await fetch('/token');
+                const { token, url } = await res.json();
+
+                // Create LiveKit room
+                room = new LivekitClient.Room({
+                    audioCaptureDefaults: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true,
+                    }
+                });
+
+                // Play agent voice when it speaks
+                room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, pub, participant) => {
+                    if (track.kind === LivekitClient.Track.Kind.Audio) {
+                        const el = track.attach();
+                        el.autoplay = true;
+                        document.body.appendChild(el);
+                    }
+                });
+
+                // Show transcripts
+                room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
+                    const finals = segments.filter(s => s.final);
+                    if (finals.length > 0) {
+                        const text = finals.map(s => s.text).join(' ').trim();
+                        if (!text) return;
+                        const isAgent = participant && participant.identity.startsWith('agent');
+                        addMessage(isAgent ? 'agent' : 'user', isAgent ? '🤖 Assistant' : '🎤 You', text);
+                    }
+                });
+
+                // Handle disconnect
+                room.on(LivekitClient.RoomEvent.Disconnected, () => {
+                    connected = false;
+                    setStatus('disconnected', 'Session ended');
+                    const btn = document.getElementById('connect-btn');
+                    btn.textContent = '🎙️ Start Reservation';
+                    btn.className = 'connect-btn';
+                    btn.disabled = false;
+                    document.getElementById('mic-indicator').style.display = 'none';
+                });
+
+                // Connect and enable mic
+                await room.connect(url, token);
+                await room.localParticipant.setMicrophoneEnabled(true);
+
+                connected = true;
+                setStatus('connected', 'Connected — speak naturally');
+
+                const btn = document.getElementById('connect-btn');
+                btn.textContent = '⏹️ End Session';
+                btn.className = 'connect-btn end';
+                btn.disabled = false;
+
+                document.getElementById('mic-indicator').style.display = 'flex';
+
+            } catch (err) {
+                console.error('Connection failed:', err);
+                setStatus('disconnected', 'Connection failed — try again');
+                document.getElementById('connect-btn').disabled = false;
+            }
+        }
+
+        async function disconnect() {
+            if (room) {
+                await room.disconnect();
+                room = null;
+            }
+            connected = false;
+            setStatus('disconnected', 'Disconnected');
+            const btn = document.getElementById('connect-btn');
+            btn.textContent = '🎙️ Start Reservation';
+            btn.className = 'connect-btn';
+            document.getElementById('mic-indicator').style.display = 'none';
+        }
+
+        function setStatus(state, text) {
+            document.getElementById('status-dot').className = `dot ${state}`;
+            document.getElementById('status-text').textContent = text;
+        }
+
+        function addMessage(type, speaker, text) {
+            const box = document.getElementById('transcript');
+            const placeholder = box.querySelector('.placeholder');
+            if (placeholder) placeholder.remove();
+
+            const msg = document.createElement('div');
+            msg.className = `message ${type}`;
+            msg.innerHTML = `
+                <span class="speaker">${speaker}</span>
+                <div class="bubble">${text}</div>
+            `;
+            box.appendChild(msg);
+            box.scrollTop = box.scrollHeight;
+        }
+    </script>
+</body>
+</html>
