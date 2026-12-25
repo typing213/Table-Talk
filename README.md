@@ -1,4 +1,5 @@
 # TableTalk — Voice Restaurant Reservation Bot
+Co-built by [Vedant Prajapati](https://github.com/vedant1531) and [@typing213](https://github.com/typing213) during the Rime × DataForge Hackathon.
 
 ## What it does
 A voice-native restaurant reservation assistant that stays responsive
